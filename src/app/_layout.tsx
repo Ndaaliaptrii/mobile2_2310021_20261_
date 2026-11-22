@@ -1,7 +1,9 @@
+import { AuthProvider } from "@/context/AuthContext";
 import { Stack } from "expo-router";
 
 export default function RootLayout() {
   return (
+    <AuthProvider>
     <Stack>
       {/* Layar pembuka & autentikasi menggunakan tampilan full-screen modern */}
       <Stack.Screen name="index" options={{ headerShown: false }} />
@@ -20,5 +22,6 @@ export default function RootLayout() {
         }}
       />
     </Stack>
+    </AuthProvider>
   );
 }
