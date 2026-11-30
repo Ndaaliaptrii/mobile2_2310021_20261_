@@ -27,7 +27,7 @@ export default function TabLayout() {
       screenOptions={{
         tabBarActiveTintColor: tabNavColors.active,
         tabBarInactiveTintColor: tabNavColors.inactive,
-        tabBarId: [
+        tabBarStyle: [
           tabStyles.tabBar,
           {
             height: 62 + bottomInset,
