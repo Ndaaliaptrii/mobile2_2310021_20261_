@@ -1,6 +1,7 @@
 // Ganti alamat IP ini dengan IPv4 laptop Anda (cek lewat perintah 'ipconfig' di CMD)[cite: 6]
 // Pastikan HP dan Laptop terhubung ke jaringan Wi-Fi yang sama.[cite: 6]
-export const API_BASE_URL = "http://192.168.1.77:8000/api";
+export const API_BASE_URL =process.env.EXPO_PUBLIC_API_URL ??
+  "https://laravel231002120261-production.up.railway.app/api";
 export const API_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, "");
 
 export const API_ENDPOINTS = {

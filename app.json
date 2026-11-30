@@ -33,7 +33,6 @@
           "imageWidth": 76
         }
       ],
-      
       [
         "expo-image-picker",
         {
@@ -42,11 +41,20 @@
           "microphonePermission": false
         }
       ]
-
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "f2a59653-1d3d-46c2-b7d6-0a2b8426df94"
+      }
     }
   }
 }
