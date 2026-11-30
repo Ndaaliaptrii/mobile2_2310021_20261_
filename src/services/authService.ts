@@ -1,6 +1,5 @@
 import { API_ENDPOINTS } from "@/config/api";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { File } from "expo-file-system";
 import { Platform } from "react-native";
 
 const AUTH_TOKEN_KEY = "@novinaldiapp_token";
@@ -12,6 +11,7 @@ export interface UserData {
   email: string;
   no_hp: string | null;
   foto: string | null;
+  foto_url?: string | null;
 }
 
 export interface AuthResponse {
@@ -48,6 +48,7 @@ interface PhotoUploadAsset {
   uri: string;
   fileName?: string | null;
   mimeType?: string | null;
+  file?: Blob;
 }
 
 async function handleApiResponse<T>(response: Response): Promise<T> {
@@ -227,21 +228,33 @@ export async function uploadProfilePhotoApi(
   asset: PhotoUploadAsset,
 ): Promise<ProfileResponse> {
   const formData = new FormData();
+  const mimeType = asset.mimeType || "image/jpeg";
   const fallbackExt =
-    asset.mimeType === "image/png"
+    mimeType === "image/png"
       ? "png"
-      : asset.mimeType === "image/webp"
+      : mimeType === "image/webp"
         ? "webp"
         : "jpg";
-  const fileName = asset.fileName || `profile_${Date.now()}.${fallbackExt}`;
+  const rawName = asset.fileName?.trim();
+  const fileName =
+    rawName && /\.[a-z0-9]+$/i.test(rawName)
+      ? rawName
+      : `profile_${Date.now()}.${fallbackExt}`;
 
   if (Platform.OS === "web") {
-    const blobResponse = await fetch(asset.uri);
-    const blob = await blobResponse.blob();
-    formData.append("foto", blob, fileName);
+    if (asset.file) {
+      formData.append("foto", asset.file, fileName);
+    } else {
+      const blobResponse = await fetch(asset.uri);
+      const blob = await blobResponse.blob();
+      formData.append("foto", blob, fileName);
+    }
   } else {
-    const file = new File(asset.uri);
-    formData.append("foto", file);
+    formData.append("foto", {
+      uri: asset.uri,
+      name: fileName,
+      type: mimeType,
+    } as unknown as Blob);
   }
 
   const response = await fetch(API_ENDPOINTS.UPDATE_PHOTO, {
@@ -250,5 +263,20 @@ export async function uploadProfilePhotoApi(
     body: formData,
   });
 
-  return handleApiResponse<ProfileResponse>(response);
+  const data = await handleApiResponse<
+    ProfileResponse & { data?: UserData | { user?: UserData } }
+  >(response);
+
+  const user =
+    data.user ??
+    (data.data && "user" in data.data ? data.data.user : data.data);
+
+  if (!user) {
+    throw new Error("Respons server tidak menyertakan data profil terbaru.");
+  }
+
+  return {
+    message: data.message || "Foto profil berhasil diperbarui.",
+    user,
+  };
 }

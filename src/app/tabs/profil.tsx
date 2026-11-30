@@ -52,12 +52,25 @@ export default function ProfilScreen() {
   // State Upload Foto Profil & Logout
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [loadingLogout, setLoadingLogout] = useState(false);
+  const [photoVersion, setPhotoVersion] = useState(() => Date.now());
+  const [localPreviewUri, setLocalPreviewUri] = useState<string | null>(null);
+  const [imageLoadError, setImageLoadError] = useState(false);
+
+  const showAlert = (title: string, message: string) => {
+    if (Platform.OS === "web") {
+      window.alert(`${title}\n\n${message}`);
+      return;
+    }
+
+    Alert.alert(title, message);
+  };
 
   const fillProfileForm = (u: UserData) => {
     setUser(u);
     setName(u.name || "");
     setEmail(u.email || "");
     setNoHp(u.no_hp || "");
+    setImageLoadError(false);
   };
 
   useFocusEffect(
@@ -66,12 +79,14 @@ export default function ProfilScreen() {
       getAuthSession().then(async (session) => {
         if (!session || !active) return;
         fillProfileForm(session.user);
+        setPhotoVersion(Date.now());
 
         // Sinkronisasi diam-diam dengan data terbaru di server Laravel
         try {
           const fresh = await fetchProfileApi(session.token);
           if (active && fresh.user) {
             fillProfileForm(fresh.user);
+            setPhotoVersion(Date.now());
             await updateStoredUser(fresh.user);
           }
         } catch {
@@ -91,7 +106,7 @@ export default function ProfilScreen() {
       if (source === "camera") {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
         if (!perm.granted) {
-          Alert.alert(
+          showAlert(
             "Izin Kamera Ditolak",
             "Aktifkan izin kamera pada pengaturan HP agar dapat mengambil foto.",
           );
@@ -100,7 +115,7 @@ export default function ProfilScreen() {
       } else {
         const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (!perm.granted) {
-          Alert.alert(
+          showAlert(
             "Izin Galeri Ditolak",
             "Aktifkan izin galeri pada pengaturan HP untuk memilih foto.",
           );
@@ -126,7 +141,7 @@ export default function ProfilScreen() {
 
       const asset = result.assets[0];
       if (asset.fileSize && asset.fileSize > MAX_PHOTO_BYTES) {
-        Alert.alert(
+        showAlert(
           "Ukuran Foto Terlalu Besar",
           "Ukuran maksimal foto yang diperbolehkan adalah 5 MB.",
         );
@@ -135,30 +150,34 @@ export default function ProfilScreen() {
 
       const session = await getAuthSession();
       if (!session?.token) {
-        Alert.alert("Sesi Habis", "Silakan login kembali.");
+        showAlert("Sesi Habis", "Silakan login kembali.");
         router.replace("/login");
         return;
       }
 
       setUploadingPhoto(true);
+      setLocalPreviewUri(asset.uri);
       const res = await uploadProfilePhotoApi(session.token, {
         uri: asset.uri,
         fileName: asset.fileName,
         mimeType: asset.mimeType,
+        file: "file" in asset ? (asset.file as Blob | undefined) : undefined,
       });
 
       fillProfileForm(res.user);
+      setPhotoVersion(Date.now());
       await updateStoredUser(res.user);
-      Alert.alert(
+      showAlert(
         "Berhasil",
         res.message || "Foto profil berhasil diperbarui.",
       );
     } catch (error) {
+      setLocalPreviewUri(null);
       const msg =
         error instanceof Error
           ? error.message
           : "Gagal mengunggah foto profil.";
-      Alert.alert("Upload Foto Gagal", msg);
+      showAlert("Upload Foto Gagal", msg);
     } finally {
       setUploadingPhoto(false);
     }
@@ -167,7 +186,7 @@ export default function ProfilScreen() {
   // Fungsi Simpan Update Profil (Nama, Email, Nomor HP)
   const handleSaveProfile = async () => {
     if (!name.trim() || !email.trim() || !noHp.trim()) {
-      Alert.alert(
+      showAlert(
         "Input Belum Lengkap",
         "Nama, email, dan nomor HP wajib diisi.",
       );
@@ -190,13 +209,13 @@ export default function ProfilScreen() {
 
       fillProfileForm(res.user);
       await updateStoredUser(res.user);
-      Alert.alert("Berhasil", res.message || "Profil berhasil diperbarui.");
+      showAlert("Berhasil", res.message || "Profil berhasil diperbarui.");
     } catch (error) {
       const msg =
         error instanceof Error
           ? error.message
           : "Gagal memperbarui data profil.";
-      Alert.alert("Update Profil Gagal", msg);
+      showAlert("Update Profil Gagal", msg);
     } finally {
       setSavingProfile(false);
     }
@@ -205,12 +224,12 @@ export default function ProfilScreen() {
   // Fungsi Simpan Kata Sandi Baru
   const handleSavePassword = async () => {
     if (!currentPassword || !newPassword || !confirmPassword) {
-      Alert.alert("Input Belum Lengkap", "Semua kolom kata sandi wajib diisi.");
+      showAlert("Input Belum Lengkap", "Semua kolom kata sandi wajib diisi.");
       return;
     }
 
     if (newPassword.length < 6) {
-      Alert.alert(
+      showAlert(
         "Kata Sandi Lemah",
         "Kata sandi baru minimal terdiri dari 6 karakter.",
       );
@@ -218,7 +237,7 @@ export default function ProfilScreen() {
     }
 
     if (newPassword !== confirmPassword) {
-      Alert.alert(
+      showAlert(
         "Konfirmasi Tidak Cocok",
         "Konfirmasi kata sandi baru tidak sama.",
       );
@@ -242,13 +261,13 @@ export default function ProfilScreen() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      Alert.alert("Berhasil", res.message);
+      showAlert("Berhasil", res.message);
     } catch (error) {
       const msg =
         error instanceof Error
           ? error.message
           : "Gagal memperbarui kata sandi.";
-      Alert.alert("Ganti Kata Sandi Gagal", msg);
+      showAlert("Ganti Kata Sandi Gagal", msg);
     } finally {
       setSavingPassword(false);
     }
@@ -268,7 +287,14 @@ export default function ProfilScreen() {
     }
   };
 
-  const photoUrl = getStorageImageUrl(user?.foto);
+  const rawPhotoUrl = getStorageImageUrl(user?.foto_url || user?.foto);
+  const serverPhotoUrl =
+    rawPhotoUrl &&
+    (rawPhotoUrl.startsWith("http://") || rawPhotoUrl.startsWith("https://"))
+      ? `${rawPhotoUrl}${rawPhotoUrl.includes("?") ? "&" : "?"}v=${photoVersion}`
+      : rawPhotoUrl;
+  const displayPhotoUrl =
+    (!imageLoadError && serverPhotoUrl) || localPreviewUri || null;
 
   return (
     <KeyboardAvoidingView
@@ -284,12 +310,24 @@ export default function ProfilScreen() {
         {/* Kartu Header Avatar + Tombol Kamera & Galeri */}
         <View style={tabStyles.profileHeaderCard}>
           <View style={tabStyles.profileAvatar}>
-            {photoUrl ? (
+            {displayPhotoUrl ? (
               <Image
-                source={{ uri: photoUrl }}
+                key={displayPhotoUrl}
+                recyclingKey={displayPhotoUrl}
+                source={{ uri: displayPhotoUrl }}
                 style={tabStyles.profileAvatarImage}
                 contentFit="cover"
                 transition={200}
+                onLoad={() => {
+                  if (!imageLoadError && serverPhotoUrl) {
+                    setLocalPreviewUri(null);
+                  }
+                }}
+                onError={() => {
+                  if (serverPhotoUrl && !imageLoadError) {
+                    setImageLoadError(true);
+                  }
+                }}
               />
             ) : (
               <Ionicons name="person" size={40} color="#9e0856" />
@@ -331,6 +369,17 @@ export default function ProfilScreen() {
           <Text style={tabStyles.photoHintText}>
             JPG/PNG/WebP • Maks 5 MB • Otomatis dikonversi ke WebP ringan
           </Text>
+          {imageLoadError && rawPhotoUrl && (
+            <Text
+              style={[
+                tabStyles.photoHintText,
+                { color: "#DC2626", marginTop: 4 },
+              ]}
+            >
+              Gagal memuat foto dari server ({rawPhotoUrl}). Pastikan
+              storage:link aktif di backend.
+            </Text>
+          )}
         </View>
 
         {/* Switcher 2 Tab: Data Profil & Ganti Sandi */}
